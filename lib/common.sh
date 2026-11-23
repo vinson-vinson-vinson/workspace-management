@@ -374,6 +374,7 @@ load_config() {
   # Optional settings — defaulted here so configs predating them keep working
   # under `set -u`.
   NO_OPEN_AFTER_CREATE="${NO_OPEN_AFTER_CREATE:-false}"
+  DEV_SERVERS_ON_VSCODE_OPEN="${DEV_SERVERS_ON_VSCODE_OPEN:-false}"
   USE_REMOTE_MAIN="${USE_REMOTE_MAIN:-false}"
   REQUIRE_CONFIRM_REMOVE="${REQUIRE_CONFIRM_REMOVE:-true}"
   # Banner gradient source for `ws list`: ws-colors | recent-commits | static.
@@ -476,6 +477,12 @@ session_tabs() {
 
   if [[ ${#POST_CREATE_TERMINALS[@]} -gt 0 ]]; then
     for cmd in "${POST_CREATE_TERMINALS[@]}"; do
+      # VS Code starts the dev servers on open (SESSION_TABS_NO_DEV_SERVERS,
+      # set by auto_open_terminals_if_needed): a `yarn serve-…` entry here
+      # would run a second copy on the port VS Code's task then wants.
+      if "$SESSION_TABS_NO_DEV_SERVERS" && [[ "$cmd" == *"yarn serve-"* ]]; then
+        continue
+      fi
       cmd="${cmd//\$WT_FRONTEND/$fe}"
       cmd="${cmd//\$WT_BACKEND/$be}"
       # Name the tab after the tail of the command ("… && yarn serve-admin").
@@ -757,14 +764,39 @@ vscode_runs_dev_tasks() {
   return 0
 }
 
+# True when every opening of the workspace's VS Code window starts its dev
+# servers (the .code-workspace "workspace up" task runs on folderOpen): when
+# create opens that window itself, and with DEV_SERVERS_ON_VSCODE_OPEN=true
+# also when it doesn't — work starts elsewhere (T3 Code, say) and the dev
+# servers only come up once the window is opened later.
+vscode_starts_dev_servers_on_open() {
+  if [[ "$FRONTEND_IDE" != "vscode" || "$BACKEND_IDE" != "vscode" ]]; then
+    return 1
+  fi
+  if vscode_runs_dev_tasks; then
+    return 0
+  fi
+  "$DEV_SERVERS_ON_VSCODE_OPEN"
+}
+
+SESSION_TABS_NO_DEV_SERVERS=false
+
 # When VS Code runs the dev tasks, opening terminals too would start every dev
-# server twice on the same port.
+# server twice on the same port. When VS Code will start them on a later
+# open (DEV_SERVERS_ON_VSCODE_OPEN), only the extra SESSION_TABS open now.
 auto_open_terminals_if_needed() {
   local wt_fe="$1" wt_be="$2"; shift 2
   if [[ "$TERMINAL_ENABLED" != "true" ]]; then
     return 0
   fi
   if vscode_runs_dev_tasks; then
+    return 0
+  fi
+  if vscode_starts_dev_servers_on_open; then
+    # No apps, and no `yarn serve-…` from POST_CREATE_TERMINALS either.
+    SESSION_TABS_NO_DEV_SERVERS=true
+    auto_open_terminals "$wt_fe" "$wt_be"
+    SESSION_TABS_NO_DEV_SERVERS=false
     return 0
   fi
   auto_open_terminals "$wt_fe" "$wt_be" "$@"
@@ -1223,14 +1255,37 @@ slug_from_cwd() {
 # Overwrite settings["git.ignoredRepositories"] in a .code-workspace file with
 # the given repo paths, preserving every other setting. python3 keeps the JSON
 # valid; the tool is macOS-only, where git (via the Xcode CLT) brings python3.
+# $2 is on|off|keep: whether the "workspace up" task runs on folderOpen, so a
+# change of DEV_SERVERS_ON_VSCODE_OPEN (or NO_OPEN_AFTER_CREATE) reaches the
+# workspaces that already exist. A file without that task (--neanderthal) is
+# left as it is.
 update_workspace_ignores() {
-  local file="$1"; shift
-  python3 - "$file" "$@" <<'PY'
+  local file="$1" run_on_open="$2"; shift 2
+  python3 - "$file" "$run_on_open" "$@" <<'PY'
 import json, sys
-path, ignores = sys.argv[1], sys.argv[2:]
+path, run_on_open, ignores = sys.argv[1], sys.argv[2], sys.argv[3:]
 with open(path) as fh:
     data = json.load(fh)
 data.setdefault("settings", {})["git.ignoredRepositories"] = ignores
+tasks = data.get("tasks")
+if run_on_open != "keep" and isinstance(tasks, dict):
+    for task in tasks.get("tasks") or []:
+        if not isinstance(task, dict) or task.get("label") != "workspace up":
+            continue
+        if run_on_open == "on":
+            task["runOptions"] = {"runOn": "folderOpen"}
+            data["settings"]["task.allowAutomaticTasks"] = "on"
+        else:
+            task.pop("runOptions", None)
+    # Off: drop the permission too, the way create writes the file, unless
+    # some other task (one added by hand) still runs on folderOpen.
+    if run_on_open == "off":
+        still_auto = any(
+            isinstance(t, dict) and (t.get("runOptions") or {}).get("runOn") == "folderOpen"
+            for t in tasks.get("tasks") or []
+        )
+        if not still_auto:
+            data["settings"].pop("task.allowAutomaticTasks", None)
 with open(path, "w") as fh:
     json.dump(data, fh, indent=2)
     fh.write("\n")
@@ -1271,6 +1326,12 @@ sync_scm_ignores() {
   )
   [[ ${#all_repos[@]} -gt 0 ]] || { warn "No worktrees found; nothing to sync."; return 0; }
 
+  # Whether VS Code starts the dev servers whenever a workspace window opens.
+  local run_on_open=off
+  if vscode_starts_dev_servers_on_open; then
+    run_on_open=on
+  fi
+
   local session slug wf repo synced=0
   for session in "$WORKSPACES_ROOT"/*/; do
     [[ -d "$session" ]] || continue
@@ -1289,7 +1350,7 @@ sync_scm_ignores() {
       ignores+=("$repo")
     done
 
-    if update_workspace_ignores "$wf" ${ignores[@]+"${ignores[@]}"}; then
+    if update_workspace_ignores "$wf" "$run_on_open" ${ignores[@]+"${ignores[@]}"}; then
       vlog "SCM sync: $slug -> ${#ignores[@]} repo(s) hidden"
       synced=$((synced + 1))
     else
@@ -1306,7 +1367,7 @@ sync_scm_ignores() {
       [[ "$repo" == "$FRONTEND_REPO" || "$repo" == "$BACKEND_REPO" ]] && continue
       main_ignores+=("$repo")
     done
-    if update_workspace_ignores "$MAIN_WORKSPACE_FILE" ${main_ignores[@]+"${main_ignores[@]}"}; then
+    if update_workspace_ignores "$MAIN_WORKSPACE_FILE" keep ${main_ignores[@]+"${main_ignores[@]}"}; then
       vlog "SCM sync: MAIN -> ${#main_ignores[@]} repo(s) hidden"
       synced=$((synced + 1))
     else

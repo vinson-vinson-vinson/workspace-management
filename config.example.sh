@@ -112,6 +112,14 @@ BACKEND_IDE="vscode"
 # to false.
 NO_OPEN_AFTER_CREATE=false
 
+# With NO_OPEN_AFTER_CREATE=true and VS Code as both IDEs: start the dev servers
+# (`yarn serve-<app>`) only once you open the workspace's VS Code window, from
+# its tasks, on every open — not as terminals right after create. For working
+# in T3 Code first and in VS Code later. `ws sync` applies a change to the
+# existing workspaces. POST_CREATE_TERMINALS entries running `yarn serve-…`
+# are skipped then too (VS Code starts those). Optional; defaults to false.
+DEV_SERVERS_ON_VSCODE_OPEN=false
+
 # Source of the `ws list` wordmark banner's gradient. Optional; one of:
 #   ws-colors       fade through your current workspaces' accent colors, in list
 #                   order — the banner reflects the workspaces you have (default).

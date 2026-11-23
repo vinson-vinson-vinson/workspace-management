@@ -9,7 +9,28 @@ when a release is tagged.
 
 ## [Unreleased]
 
+### Added
+- `DEV_SERVERS_ON_VSCODE_OPEN=true` (with `NO_OPEN_AFTER_CREATE=true` and VS
+  Code as both IDEs): `ws create` still serves the workspace but opens no
+  `yarn serve-<app>` terminals; the `.code-workspace` starts them whenever
+  its VS Code window opens instead. For starting a workspace in T3 Code and
+  only running the dev servers once you move to VS Code. `SESSION_TABS` still
+  open after create; `POST_CREATE_TERMINALS` entries running `yarn serve-…`
+  are skipped.
+
 ### Changed
+- `ws sync` (run by create and remove) also brings every workspace's
+  "workspace up" task in line with the config: run on folderOpen (with
+  `task.allowAutomaticTasks`) when VS Code starts the dev servers, not
+  otherwise. Existing workspaces follow a change both ways:
+  - turning `DEV_SERVERS_ON_VSCODE_OPEN` on makes opening ANY existing
+    workspace in VS Code start its dev servers — close a Warp/Terminal tab
+    still running `yarn serve-<app>` for it first, or the second copy fails on
+    the busy port;
+  - with it off and `NO_OPEN_AFTER_CREATE=true`, sync REMOVES folderOpen from
+    workspaces created while VS Code opened them, so opening those no longer
+    starts their dev servers (run "workspace up" by hand).
+  The main workspace is left alone.
 - Warp tabs (`TERMINAL_APP=warp-tabs`) take the workspace's color: the one of
   Warp's eight tab colors nearest its accent (the color of its dot, favicon
   ring and T3 icon), instead of a color hashed from the name. Warp only

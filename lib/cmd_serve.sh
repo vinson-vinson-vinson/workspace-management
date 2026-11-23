@@ -806,6 +806,16 @@ _ws_landing_box() {
   if "$WS_TERMINALS_PENDING"; then
     printf '\n  %sstarting the dev servers in %s…%s\n\n' \
       "$C_DIM" "$TERMINAL_APP" "$C_RESET"
+  elif vscode_starts_dev_servers_on_open; then
+    # TERM_PROGRAM, not VSCODE_PID: that one reaches every process VS Code
+    # starts (an agent in its extension host running `ws create`, say), while
+    # TERM_PROGRAM=vscode marks its integrated terminals, where the tasks run.
+    # There this serve is the "ws serve" task, and the yarn task it gates is
+    # about to start — nothing to hand over.
+    if [[ "${TERM_PROGRAM:-}" != "vscode" ]]; then
+      printf '\n  %sopening the workspace in VS Code starts yarn serve-%s%s\n\n' \
+        "$C_DIM" "$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')" "$C_RESET"
+    fi
   else
     local key; key="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
     printf '\n  %sstart it with:%s cd %q && yarn serve-%s\n\n' \

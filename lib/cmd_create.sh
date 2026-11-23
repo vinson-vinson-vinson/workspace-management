@@ -37,6 +37,8 @@ Rules:
     Otherwise — another IDE, or no window (NO_OPEN_AFTER_CREATE=true) —
     create runs `ws serve` itself and then opens the session terminals
     (TERMINAL_APP: Terminal or Warp) with `yarn serve-<app>` and SESSION_TABS.
+    With DEV_SERVERS_ON_VSCODE_OPEN=true (VS Code, no window) it skips the
+    `yarn serve-<app>` terminals: opening the VS Code window later starts them.
 
 Options:
   --branch NAME        Put the worktrees on this branch instead of one named
@@ -201,7 +203,7 @@ auto_serve_if_needed() {
   # the one running the dev tasks); otherwise serve's manual `yarn serve-…`
   # hint is exactly what we want.
   local terminals_pending=false
-  if [[ "$TERMINAL_ENABLED" == "true" ]]; then
+  if [[ "$TERMINAL_ENABLED" == "true" ]] && ! vscode_starts_dev_servers_on_open; then
     terminals_pending=true
   fi
   log "Serving workspace…"
@@ -292,7 +294,7 @@ write_workspace_file() {
   # setting that lets the block run unprompted — pointless without it).
   local tasks_block="" allow_tasks=""
   if "$AUTO_SERVE"; then
-    if vscode_runs_dev_tasks; then
+    if vscode_starts_dev_servers_on_open; then
       tasks_block="$(emit_workspace_tasks "$frontend_dir" "$backend_dir" true)"$'\n'
       allow_tasks=$'\n    "task.allowAutomaticTasks": "on",'
     else

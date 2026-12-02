@@ -9,6 +9,8 @@ when a release is tagged.
 
 ## [Unreleased]
 
+## [2.28.0] — 2026-12-02
+
 ### Added
 - `ISOLATED_HORIZON=true`: a Horizon per workspace. `ws serve` gives the
   workspace's backend its own `REDIS_PREFIX` and `HORIZON_PREFIX`
@@ -853,7 +855,8 @@ the identity change.
   own `<sub>.anny.dev` subdomain via Laravel Valet/nginx, Cognitor key
   seeding, `install.sh`, and Homebrew tap packaging.
 
-[Unreleased]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.27.0...HEAD
+[Unreleased]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.28.0...HEAD
+[2.28.0]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/vinson-vinson-vinson/workspace-management/compare/v2.24.0...v2.25.0

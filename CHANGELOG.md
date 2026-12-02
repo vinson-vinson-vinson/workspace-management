@@ -10,6 +10,16 @@ when a release is tagged.
 ## [Unreleased]
 
 ### Added
+- `ISOLATED_HORIZON=true`: a Horizon per workspace. `ws serve` gives the
+  workspace's backend its own `REDIS_PREFIX` and `HORIZON_PREFIX`
+  (`anny_<sub>_database_`, `anny_<sub>_horizon:`), so the jobs it dispatches
+  land in its own queues and only its own `artisan horizon` works them, with
+  its code. Before, every workspace and main shared one set of queues and
+  whichever Horizon ran took every job — switching Horizon between workspaces
+  was the only way to run a workspace's code. Its Redis cache, locks and
+  Horizon dashboard are separate too. Default `false` keeps the shared
+  queues; turning it off again removes the lines `ws serve` added. Applied to
+  an existing workspace by its next `ws serve` (restart its Horizon).
 - `DEV_SERVERS_ON_VSCODE_OPEN=true` (with `NO_OPEN_AFTER_CREATE=true` and VS
   Code as both IDEs): `ws create` still serves the workspace but opens no
   `yarn serve-<app>` terminals; the `.code-workspace` starts them whenever

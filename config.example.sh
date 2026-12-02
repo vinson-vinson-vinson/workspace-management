@@ -146,6 +146,17 @@ WS_BANNER_COLORS="ws-colors"
 # disk. Optional; defaults to false.
 USE_REMOTE_MAIN=false
 
+# Set to true to give every workspace its own queues: `ws serve` sets
+# REDIS_PREFIX and HORIZON_PREFIX in the workspace's backend .env, so jobs it
+# dispatches are worked only by ITS `artisan horizon` (with its code), and
+# several workspaces' Horizons run side by side. Its Redis cache, locks and
+# Horizon dashboard are its own too. A workspace's jobs then wait until its
+# own Horizon runs; main's no longer takes them. With false (the default) all
+# workspaces and main share one set of queues, and whichever Horizon runs
+# works every job. `ws serve` applies a change to an existing workspace
+# (restart its Horizon). Optional; defaults to false.
+ISOLATED_HORIZON=false
+
 # Set to false to skip `ws remove`'s "Continue? [y/N]" confirmation prompt.
 # The other safety nets are unaffected: removal still refuses worktrees on a
 # protected base branch, and still aborts on uncommitted/unpushed work unless

@@ -90,6 +90,7 @@ The essentials:
 | `TASK_ID_PREFIX` | Prefix that marks a "task" workspace (default `CU`, for ClickUp). |
 | `BASE_DOMAIN`, `ADMIN_PATH`, `PORT_RANGE_START`, `VALET_*` | `ws serve` routing. |
 | `APPS`, `DEFAULT_APPS` | Frontend app registry (`key:dir:route:port-offset`). |
+| `ISOLATED_HORIZON` | `true`: each workspace gets its own Redis/Horizon prefixes (`ws serve` sets `REDIS_PREFIX` and `HORIZON_PREFIX` in its backend `.env`), so each workspace's `artisan horizon` works only that workspace's jobs and several run side by side. `false` (default): one shared set of queues, as before. |
 
 **Task vs. plain slugs.** A `CU-1234_my-feature` slug
 (`<TASK_ID_PREFIX>-<id>_<feature>`) gets a short subdomain from the task id
@@ -213,6 +214,49 @@ Remove it all again with `ws url --uninstall`.
 
 The other deep link needs no handler at all: a served workspace is a plain
 `https://<sub>.<domain>` URL, which `ws list` and `ws url --link` both print.
+
+## A Horizon per workspace (`ISOLATED_HORIZON`)
+
+By default every workspace's backend `.env` is a copy of main's, so all of
+them (and main) derive the same Redis and Horizon prefixes from `APP_NAME` and
+share one set of queues: whichever `artisan horizon` runs takes every job,
+with its own code. To run a workspace's jobs with that workspace's code you
+had to stop Horizon in one workspace and start it in the other.
+
+With `ISOLATED_HORIZON=true`, `ws serve` writes two lines into the
+workspace's backend `.env` (`<sub>` is its subdomain, `cu_1234` for
+`CU-1234_x`):
+
+```
+REDIS_PREFIX=anny_<sub>_database_
+HORIZON_PREFIX=anny_<sub>_horizon:
+```
+
+Nothing tells `artisan horizon:watch` which workspace it belongs to: the
+directory does. `php artisan …` boots the app in the directory that holds that
+`artisan` and reads that directory's `.env`. Started in
+`workspaces/CU-1234_x/bookings-api`, Horizon gets that workspace's prefix and
+works the keys `anny_cu_1234_database_queues:*`; started in the main clone, it
+gets main's. The jobs come from the same file: nginx serves
+`https://cu-1234.anny.dev` from that workspace's `bookings-api/public`, so
+whatever it dispatches is written under the same prefix. Dispatch and worker
+agree because both read the one `.env` of that worktree, and several
+workspaces' Horizons run side by side.
+
+Worth knowing:
+
+- A workspace's jobs wait until its own Horizon runs; main's no longer takes
+  them.
+- Its Redis cache, locks and Horizon dashboard (`/horizon`) are its own too.
+  Broadcasting (Pusher), cookie sessions and the shared database are not
+  affected.
+- The `.env` is read at startup: after the `ws serve` that writes the
+  prefixes, restart a Horizon that was already running. Jobs queued earlier
+  under the shared keys stay there, for main's Horizon.
+- A shell that exports `REDIS_PREFIX` or `HORIZON_PREFIX` overrides the
+  `.env` (Laravel prefers the real environment).
+- Setting it back to `false` makes the next `ws serve` remove the two lines
+  again, but only while they still hold the values it wrote.
 
 ## OAuth config: wildcard redirects
 

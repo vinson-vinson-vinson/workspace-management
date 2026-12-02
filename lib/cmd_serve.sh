@@ -195,6 +195,62 @@ prepare_backend_env() {
   vlog "Backend env ready: reuses main DB, APP_URL=https://${host}"
 }
 
+# ISOLATED_HORIZON: give the workspace's backend its own Redis key prefix and
+# Horizon prefix. A worktree .env is a copy of main's, so every workspace (and
+# main) derives the same prefixes from APP_NAME and pushes jobs to the same
+# Redis queues — whichever `artisan horizon` runs takes them all, with ITS
+# code. With its own prefixes a workspace's jobs land in its own queues and
+# only its own Horizon works them; its cache, locks and Horizon dashboard are
+# its own too. Pinned on every serve, so flipping the setting reaches existing
+# workspaces with one `ws serve` each (a running Horizon needs a restart).
+# Off: the lines are removed again — only while they still hold the values
+# set here, so a prefix set by hand is left alone.
+apply_queue_isolation() {
+  local wt_env="$WT_BACKEND/.env" app redis_prefix horizon_prefix
+  if [[ ! -f "$wt_env" ]]; then
+    if "$DRY_RUN" && "$ISOLATED_HORIZON"; then
+      printf '[dry-run] set REDIS_PREFIX / HORIZON_PREFIX in %s (per-workspace queues)\n' "$wt_env"
+    fi
+    return 0
+  fi
+  # Laravel's own default is Str::slug(APP_NAME, '_'); the same shape here,
+  # with the workspace part after it: anny_cu_1234_database_.
+  app="$(grep -E '^APP_NAME=' "$wt_env" | tail -1 | cut -d= -f2- || true)"
+  app="${app//\"/}"; app="${app//\'/}"
+  app="$(printf '%s' "$app" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/_/g; s/^_+//; s/_+$//')"
+  if [[ -z "$app" ]]; then
+    app="laravel"
+  fi
+  redis_prefix="${app}_${WS_STORAGE_PREFIX}database_"
+  horizon_prefix="${app}_${WS_STORAGE_PREFIX}horizon:"
+
+  if "$ISOLATED_HORIZON"; then
+    if "$DRY_RUN"; then
+      printf '[dry-run] set REDIS_PREFIX=%s HORIZON_PREFIX=%s in %s\n' "$redis_prefix" "$horizon_prefix" "$wt_env"
+      return 0
+    fi
+    set_env_var "$wt_env" REDIS_PREFIX "$redis_prefix"
+    set_env_var "$wt_env" HORIZON_PREFIX "$horizon_prefix"
+    vlog "Own queues: REDIS_PREFIX=$redis_prefix HORIZON_PREFIX=$horizon_prefix"
+    return 0
+  fi
+
+  local line
+  for line in "REDIS_PREFIX=$redis_prefix" "HORIZON_PREFIX=$horizon_prefix"; do
+    if ! grep -qxF "$line" "$wt_env"; then
+      continue
+    fi
+    if "$DRY_RUN"; then
+      printf '[dry-run] remove %s from %s\n' "$line" "$wt_env"
+      continue
+    fi
+    # The values are [a-z0-9_:] only, so they are safe in the sed pattern.
+    sed -i '' "/^${line}\$/d" "$wt_env"
+    vlog "Shared queues again: removed $line"
+  done
+  return 0
+}
+
 # ------------------------------ favicons ------------------------------------
 # Badge the apps' favicons with the workspace color: the app's own icon (the
 # anny butterfly etc.) shrunk to the middle, with a ring around it in the
@@ -722,6 +778,7 @@ cmd_serve() {
     err "No servable frontend apps found."; exit 1
   fi
   prepare_backend_env "$host"
+  apply_queue_isolation
   spin_ok "envs copied successfully"
 
   # 1b) workspace-colored favicons (before nginx, which aliases to them)

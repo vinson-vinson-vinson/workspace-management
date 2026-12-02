@@ -374,6 +374,7 @@ load_config() {
   # Optional settings — defaulted here so configs predating them keep working
   # under `set -u`.
   NO_OPEN_AFTER_CREATE="${NO_OPEN_AFTER_CREATE:-false}"
+  ISOLATED_HORIZON="${ISOLATED_HORIZON:-false}"
   DEV_SERVERS_ON_VSCODE_OPEN="${DEV_SERVERS_ON_VSCODE_OPEN:-false}"
   USE_REMOTE_MAIN="${USE_REMOTE_MAIN:-false}"
   REQUIRE_CONFIRM_REMOVE="${REQUIRE_CONFIRM_REMOVE:-true}"

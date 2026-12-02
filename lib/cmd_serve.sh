@@ -232,10 +232,11 @@ apply_queue_isolation() {
     set_env_var "$wt_env" REDIS_PREFIX "$redis_prefix"
     set_env_var "$wt_env" HORIZON_PREFIX "$horizon_prefix"
     vlog "Own queues: REDIS_PREFIX=$redis_prefix HORIZON_PREFIX=$horizon_prefix"
+    ok "horizon isolated (own queues: ${redis_prefix}queues:*)"
     return 0
   fi
 
-  local line
+  local line removed=false
   for line in "REDIS_PREFIX=$redis_prefix" "HORIZON_PREFIX=$horizon_prefix"; do
     if ! grep -qxF "$line" "$wt_env"; then
       continue
@@ -247,7 +248,11 @@ apply_queue_isolation() {
     # The values are [a-z0-9_:] only, so they are safe in the sed pattern.
     sed -i '' "/^${line}\$/d" "$wt_env"
     vlog "Shared queues again: removed $line"
+    removed=true
   done
+  if "$removed"; then
+    ok "horizon shared again (workspace prefixes removed)"
+  fi
   return 0
 }
 
